@@ -33,10 +33,10 @@
 
 ## 참고 자료
 
-- [실험용 데이터셋](./experiment-data)
-- [데이터 사용 설명서](./experiment-data/README.md)
-- [데이터 수집 및 전처리 보고서](./experiment-data/DATASET-REPORT.md)
-- [연도별 데이터셋](./experiment-data/by-year)
+- [실험용 데이터셋](https://github.com/sanghoon25/scholarship-alert/tree/2aeb353822c0ebcc2e848b147f7a24d8032250c3/experiment-data)
+- [데이터 사용 설명서](https://github.com/sanghoon25/scholarship-alert/blob/2aeb353822c0ebcc2e848b147f7a24d8032250c3/experiment-data/README.md)
+- [데이터 수집 및 전처리 보고서](https://github.com/sanghoon25/scholarship-alert/blob/2aeb353822c0ebcc2e848b147f7a24d8032250c3/experiment-data/DATASET-REPORT.md)
+- [연도별 데이터셋](https://github.com/sanghoon25/scholarship-alert/tree/2aeb353822c0ebcc2e848b147f7a24d8032250c3/experiment-data/by-year)
 
 ## 데이터 활용 시 주의 사항
 
