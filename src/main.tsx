@@ -7,8 +7,8 @@ const source = 'https://www.dongguk.edu/article/JANGHAKNOTICE/list?pageIndex=0';
 const profileKey = 'janghako.profile';
 const tokenKey = 'janghako.push-token';
 const pageSize = 24;
-const dateFormat = new Intl.DateTimeFormat('ko-KR', { month: 'numeric', day: 'numeric', timeZone: 'Asia/Seoul' });
-type Notice = { id: string; title: string; url: string; category: string; summary: string; deadline: string | null; publishedDate?: string | null; rule: Rule };
+const dateFormat = new Intl.DateTimeFormat('ko-KR', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'Asia/Seoul' });
+type Notice = { id: string; title: string; url: string; category: string; summary: string; deadline: string | null; deadlineAudience?: string | null; publishedDate?: string | null; rule: Rule };
 type View = 'profile' | 'home' | 'alerts';
 
 function loadProfile() {
@@ -65,7 +65,9 @@ function ProfileForm({ profile, busy, onSave }: { profile: Profile | null; busy:
 }
 
 function deadline(notice: Notice) {
-  return notice.deadline ? dateFormat.format(new Date(notice.deadline + 'T12:00:00+09:00')) + ' 마감' : '마감일은 원문 확인';
+  if (!notice.deadline) return '마감일은 원문 확인';
+  const date = dateFormat.format(new Date(notice.deadline + 'T12:00:00+09:00'));
+  return [notice.deadlineAudience, date, '마감'].filter(Boolean).join(' ');
 }
 
 function rangeLabel(range: Rule['year'], unit: string, min: number, max: number) {

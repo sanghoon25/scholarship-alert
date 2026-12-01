@@ -68,7 +68,7 @@ async function deliver() {
     for (const row of db.prepare('SELECT * FROM notices WHERE discovered > ? ORDER BY discovered').all(sub.created)) {
       const notice = JSON.parse(row.value);
       if (hasDelivery.get(sub.token, notice.id)) continue;
-      if (!notice.deadline || notice.deadline < today || !notice.rule.year || !notice.rule.income ||
+      if (!notice.deadline || notice.deadlineAudience || notice.deadline < today || !notice.rule.year || !notice.rule.income ||
           classify(notice.rule, profile) !== 'matched') continue;
       try {
         const message = JSON.stringify({
@@ -163,8 +163,11 @@ const server = createServer(async (req, res) => {
       const ids = new Set(live.map(({ id }) => id));
       const combined = live.map((item) => {
         const historical = archive.get(item.id);
-        return historical ? { ...item, publishedDate: historical.publishedDate,
-          rule: historical.rule, deadline: item.deadline ?? historical.deadline } : item;
+        if (!historical) return item;
+        const hasCurrentDeadline = item.deadline && item.deadlineAudience !== undefined;
+        return { ...item, publishedDate: item.publishedDate ?? historical.publishedDate, rule: historical.rule,
+          deadline: hasCurrentDeadline ? item.deadline : historical.deadline,
+          deadlineAudience: hasCurrentDeadline ? item.deadlineAudience : historical.deadlineAudience };
       }).concat([...archive.values()].filter(({ id }) => !ids.has(id)));
       const payload = JSON.stringify({ notices: combined });
       const headers = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', Vary: 'Accept-Encoding' };
