@@ -6,8 +6,9 @@ import './styles.css';
 const source = 'https://www.dongguk.edu/article/JANGHAKNOTICE/list?pageIndex=0';
 const profileKey = 'janghako.profile';
 const tokenKey = 'janghako.push-token';
+const pageSize = 24;
 const dateFormat = new Intl.DateTimeFormat('ko-KR', { month: 'numeric', day: 'numeric', timeZone: 'Asia/Seoul' });
-type Notice = { id: string; title: string; url: string; category: string; summary: string; deadline: string | null; rule: Rule };
+type Notice = { id: string; title: string; url: string; category: string; summary: string; deadline: string | null; publishedDate?: string | null; rule: Rule };
 type View = 'profile' | 'home' | 'alerts';
 
 function loadProfile() {
@@ -45,17 +46,18 @@ function ProfileForm({ profile, busy, onSave }: { profile: Profile | null; busy:
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const fields = new FormData(event.currentTarget);
-    const value = { year: Number(fields.get('year')), department: String(fields.get('department') ?? '').trim(), status: fields.get('status') };
+    const gpa = fields.get('gpa');
+    const value = { year: Number(fields.get('year')), gpa: gpa ? Number(gpa) : NaN, income: Number(fields.get('income')) };
     if (isProfile(value)) onSave(value);
   }
   return <main className="profile-layout">
     <section className="panel form-panel">
       <h1>내 정보 {profile ? '수정' : '입력'}</h1>
-      <p>학년과 학과, 재학 상태에 맞는 장학 공고를 확인하세요.</p>
+      <p>학점·학년·학자금 지원구간을 입력해 지원 가능 후보를 확인하세요.</p>
       <form onSubmit={submit}>
-        <label>학년<select name="year" required defaultValue={profile?.year ?? ''}><option value="" disabled>학년 선택</option>{[1, 2, 3, 4, 5, 6].map((n) => <option key={n} value={n}>{n}학년</option>)}</select></label>
-        <label>학과<input name="department" required maxLength={80} pattern=".*\S.*" placeholder="예: 컴퓨터공학과" defaultValue={profile?.department} /></label>
-        <label>재학 상태<select name="status" required defaultValue={profile?.status ?? ''}><option value="" disabled>재학 상태 선택</option><option value="enrolled">재학 중</option><option value="leave">휴학 중</option></select></label>
+        <label>학점 (4.5 만점)<input name="gpa" type="number" inputMode="decimal" min={0} max={4.5} step={0.01} placeholder="예: 3.65" defaultValue={profile?.gpa} required /></label>
+        <label>학년<select name="year" required defaultValue={profile?.year ?? ''}><option value="" disabled>학년 선택</option>{[1, 2, 3, 4].map((n) => <option key={n} value={n}>{n}학년</option>)}</select></label>
+        <label>학자금 지원구간 (소득분위)<select name="income" required defaultValue={profile?.income ?? ''}><option value="" disabled>지원구간 선택</option>{Array.from({ length: 10 }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n}구간</option>)}</select></label>
         <button className="primary" type="submit" disabled={busy}>{busy ? '저장 중' : '맞춤 장학금 보기'}</button>
       </form>
     </section>
@@ -66,12 +68,27 @@ function deadline(notice: Notice) {
   return notice.deadline ? dateFormat.format(new Date(notice.deadline + 'T12:00:00+09:00')) + ' 마감' : '마감일은 원문 확인';
 }
 
+function rangeLabel(range: Rule['year'], unit: string, min: number, max: number) {
+  if (!range) return '원문 확인';
+  if (range.min === min && range.max === max) return '제한 없음';
+  if (range.min === range.max) return range.min + unit;
+  if (range.min <= min) return range.max + unit + ' 이하';
+  if (range.max >= max) return range.min + unit + ' 이상';
+  return range.min + '–' + range.max + unit;
+}
+
+function candidateNote(rule: Rule) {
+  if (!rule.year || !rule.income) return '학년·지원구간 등 추가 조건은 원문 확인';
+  return '학점·학년·지원구간 조건 충족';
+}
+
 function App() {
   const [profile, setProfile] = useState(loadProfile);
   const [view, setView] = useState<View>(() => loadProfile() ? 'home' : 'profile');
   const [notices, setNotices] = useState<Notice[]>([]);
   const [loadState, setLoadState] = useState<'idle' | 'loading' | 'error' | 'ready'>('idle');
-  const [mode, setMode] = useState<'matched' | 'all'>('matched');
+  const [mode, setMode] = useState<'matched' | 'check' | 'all'>('matched');
+  const [limit, setLimit] = useState(pageSize);
   const [category, setCategory] = useState('전체');
   const [active, setActive] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -121,7 +138,9 @@ function App() {
     setMessage('');
     try {
       const token = localStorage.getItem(tokenKey);
-      if (active && token) await subscriptionRequest(token, 'PATCH', { profile: value });
+      if (token && (await subscriptionRequest(token, 'GET')).active) {
+        await subscriptionRequest(token, 'PATCH', { profile: value });
+      }
       localStorage.setItem(profileKey, JSON.stringify(value));
       setProfile(value);
       go('home');
@@ -166,14 +185,14 @@ function App() {
   }
 
   const ordered = notices.map((notice) => ({ notice, match: profile ? classify(notice.rule, profile) : 'check' }));
-  const visible = ordered.filter(({ notice, match }) => (mode === 'all' || match === 'matched') &&
+  const visible = ordered.filter(({ notice, match }) => (mode === 'all' || match === mode) &&
     (category === '전체' || category === notice.category));
   const needsCheck = ordered.filter(({ match }) => match === 'check').length;
   const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul' }).format(new Date());
   const upcoming = ordered.filter(({ notice, match }) => match === 'matched' && notice.deadline && notice.deadline >= today)
     .map(({ notice }) => notice).sort((a, b) => (a.deadline ?? '').localeCompare(b.deadline ?? ''));
   const featured = upcoming[0];
-  const profileText = profile ? `${profile.year}학년 · ${profile.department} · ${profile.status === 'enrolled' ? '재학 중' : '휴학 중'}` : '';
+  const profileText = profile ? `${profile.gpa.toFixed(2)}/4.5 · ${profile.year}학년 · ${profile.income}구간` : '';
 
   function closeDetail() {
     setSelected(null);
@@ -212,15 +231,17 @@ function App() {
       </section>}
       <section>
         <div className="tabs" aria-label="공고 보기">
-          <button aria-pressed={mode === 'matched'} onClick={() => setMode('matched')}>나에게 맞는 공고</button>
-          <button aria-pressed={mode === 'all'} onClick={() => setMode('all')}>전체 공고</button>
+          <button aria-pressed={mode === 'matched'} onClick={() => { setMode('matched'); setLimit(pageSize); }}>지원 가능 후보</button>
+          <button aria-pressed={mode === 'check'} onClick={() => { setMode('check'); setLimit(pageSize); }}>추가 확인</button>
+          <button aria-pressed={mode === 'all'} onClick={() => { setMode('all'); setLimit(pageSize); }}>전체 공고</button>
           {loadState === 'ready' && <span>{visible.length}건</span>}
         </div>
-        <div className="filters" aria-label="장학 유형">{['전체', '교내', '교외', '국가', '기타'].map((label) => <button key={label} aria-pressed={category === label} onClick={() => setCategory(label)}>{label}</button>)}</div>
+        <div className="filters" aria-label="장학 유형">{['전체', '교내', '교외', '국가', '기타'].map((label) => <button key={label} aria-pressed={category === label} onClick={() => { setCategory(label); setLimit(pageSize); }}>{label}</button>)}</div>
         {loadState === 'loading' && <p className="panel notice-message" role="status">장학 공고를 불러오고 있어요.</p>}
         {loadState === 'error' && <div className="panel notice-message"><p>장학 공고를 불러오지 못했어요.</p><button className="outline" onClick={() => void refreshNotices()}>다시 불러오기</button></div>}
-        {loadState === 'ready' && !visible.length && <div className="panel notice-message"><p>{mode === 'matched' ? '현재 확인된 맞춤 공고가 없어요.' : '이 유형의 공고가 없어요.'}</p>{mode === 'matched' && needsCheck > 0 && <button className="text-button" onClick={() => { setCategory('전체'); setMode('all'); }}>전체 공고에서 추가 조건 확인</button>}</div>}
-        <div className="notice-list">{visible.map(({ notice, match }) => <button key={notice.id} className="panel notice" onClick={() => setSelected(notice)}><span><small>{notice.category}</small><strong>{notice.title}</strong><span className="notice-summary">{match === 'check' ? '추가 조건 확인 필요' : match === 'excluded' ? '입력한 조건과 다름' : notice.summary}</span></span><span className="notice-date">{deadline(notice)}</span></button>)}</div>
+        {loadState === 'ready' && !visible.length && <div className="panel notice-message"><p>{mode === 'matched' ? '현재 확인된 맞춤 공고가 없어요.' : '이 유형의 공고가 없어요.'}</p>{mode === 'matched' && needsCheck > 0 && <button className="text-button" onClick={() => { setCategory('전체'); setMode('check'); setLimit(pageSize); }}>추가 확인이 필요한 공고 보기</button>}</div>}
+        <div className="notice-list">{visible.slice(0, limit).map(({ notice, match }) => <button key={notice.id} className="panel notice" onClick={() => setSelected(notice)}><span><small>{notice.category}</small><strong>{notice.title}</strong><span className="notice-summary">{match === 'check' ? '학점 조건 원문 확인' : match === 'excluded' ? '입력한 조건과 다름' : candidateNote(notice.rule)}</span></span><span className="notice-date">{deadline(notice)}{notice.publishedDate && <small className="published-date">등록 {notice.publishedDate}</small>}</span></button>)}</div>
+        {limit < visible.length && <button className="outline load-more" onClick={() => setLimit((current) => current + pageSize)}>공고 더 보기</button>}
         <a className="source-link" href={source} target="_blank" rel="noreferrer">동국대학교 장학공지 원문</a>
       </section>
 
@@ -230,7 +251,12 @@ function App() {
       <section className="panel detail">
         <button className="outline close" onClick={closeDetail}>닫기</button>
         <small>{selected.category}</small><h2>{selected.title}</h2><p>{deadline(selected)}</p>
-        <p>{selected.summary}</p><a className="primary" href={selected.url} target="_blank" rel="noreferrer">학교 공고 원문 보기</a>
+        <p>{selected.summary}</p>
+        <ul className="rule-details">
+          <li>학점 {selected.rule.minGpa === 0 ? '제한 없음' : selected.rule.minGpa == null ? '원문 확인' : `${selected.rule.minGpa.toFixed(2)} 이상 (4.5 환산)`}</li>
+          <li>학년 {rangeLabel(selected.rule.year, '학년', 1, 4)}</li>
+          <li>학자금 지원구간 {rangeLabel(selected.rule.income, '구간', 1, 10)}</li>
+        </ul><a className="primary" href={selected.url} target="_blank" rel="noreferrer">학교 공고 원문 보기</a>
       </section>
     </dialog>}
   </>;

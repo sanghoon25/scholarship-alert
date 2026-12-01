@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { load } from 'cheerio';
 import { parseEligibility } from '../shared/rules.mjs';
 
@@ -55,13 +56,40 @@ export function readNotice(entry, html) {
   const lines = [...new Set(scope.find('p, li, dt, dd, tr').map((_, element) => clean($(element).text())).get().filter(Boolean))];
   const targetRows = lines.filter((line) => /^(?:[□■▶•·-]|[\d가-힣][.)])?\s*(?:지원\s*자격|지원\s*대상|신청\s*대상|신청\s*자격|선발\s*대상)\s*[:：]/.test(line));
   const target = targetRows.length === 1 ? clean(targetRows[0].split(/[:：]/).slice(1).join(':')) : '';
-  const extra = lines.some((line) => !targetRows.includes(line) &&
-    /성적|평점|소득|지원구간|전공|소속|학과|이수|제외|제한|자세한.*첨부|첨부.*참조|붙임|자격\s*요건|추천\s*요건|선발\s*기준/.test(line));
-  const eligibility = parseEligibility(body.length && !extra ? target : '');
-  const category = /국가[^\s]{0,8}장학|한국장학재단|국가근로/.test(title) ? '국가' :
-    /교내/.test(title) ? '교내' : /교외|재단/.test(title) ? '교외' : '기타';
   return {
-    ...entry, title, category, summary: target ? shorten(target, 160) : '지원 자격과 신청 방법은 학교 공고에서 확인하세요.',
-    deadline: readDeadline(lines), rule: eligibility,
+    ...entry, title, category: noticeCategory(title),
+    summary: target ? shorten(target, 160) : '지원 자격과 신청 방법은 학교 공고에서 확인하세요.',
+    deadline: readDeadline(lines), rule: parseEligibility(lines.join('\n')),
   };
+}
+
+function noticeCategory(title) {
+  return /국가[^\s]{0,8}장학|한국장학재단|국가근로/.test(title) ? '국가' :
+    /교내/.test(title) ? '교내' : /교외|재단/.test(title) ? '교외' : '기타';
+}
+
+let archive;
+
+export function loadArchive() {
+  if (archive) return archive;
+  const rows = JSON.parse(readFileSync(new URL('../experiment-data/dataset-B.json', import.meta.url), 'utf8'));
+  const entries = new Map();
+  for (const row of rows) {
+    const id = /^dongguk:(\d+)$/.exec(row.id)?.[1];
+    if (!id || typeof row.body !== 'string') continue;
+    const rule = parseEligibility(row.body);
+    const publishedDate = /^\d{4}-\d{2}-\d{2}$/.test(row.publishedDate) ? row.publishedDate : null;
+    entries.set(id, {
+      id,
+      title: row.title,
+      url: origin + detailPath + id,
+      category: noticeCategory(row.title),
+      summary: '지원 자격과 신청 방법은 학교 공고에서 확인하세요.',
+      publishedDate,
+      deadline: readDeadline(row.body.split(/\r?\n/).map(clean)),
+      rule,
+    });
+  }
+  archive = entries;
+  return archive;
 }

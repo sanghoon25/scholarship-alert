@@ -87,3 +87,7 @@ small { color: var(--orange); font-weight: 800; font-size: .8rem; }
 .notice-dialog { position: fixed; inset: 0; display: grid; place-items: center; z-index: 2; width: 100%; max-width: none; height: 100%; max-height: none; padding: 20px; border: 0; background: #33282077; color: var(--ink); }
 .detail { width: min(100%, 540px); max-height: 100%; overflow: auto; padding: 20px; display: grid; gap: 10px; overflow-wrap: anywhere; }
 .detail > .close { justify-self: end; }
+
+.published-date { display: block; color: var(--muted); margin-top: 3px; font-size: .75rem; font-weight: 500; }
+.load-more { display: flex; width: 100%; margin-top: 12px; }
+.rule-details { margin: 0; padding-inline-start: 1.35rem; color: var(--muted); }
