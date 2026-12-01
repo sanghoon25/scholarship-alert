@@ -19,6 +19,16 @@ test('reads split applicant rows and retains the applicable audience', () => {
   assert.deepEqual(readDeadline(lines), { deadline: '2027-01-06', deadlineAudience: '재학생' });
 });
 
+test('reads a date on a separate line without treating it as a numbered list', () => {
+  for (const range of [
+    '2026.12.01.(화) 10:00 ~ 2027.01.06.(수) 16:00까지',
+    '12. 1.(화) 10:00 ~ 1. 6.(수) 16:00까지',
+  ]) {
+    const lines = ['3. 신청기간', range, '※ 마지막날을 제외하고 17:00까지 접수 가능/점심시간 12:00~13:00 접수 불가'];
+    assert.deepEqual(readDeadline(lines, { publishedDate }), { deadline: '2027-01-06', deadlineAudience: null });
+  }
+});
+
 test('uses the extension and gives the application window priority over a document deadline', () => {
   const lines = ['가. 접수기간: 2026.11.20.(금)까지 → 기한 연장 2026.11.25.(수)까지',
     '서류 제출기한: 2026.11.30.(월)까지'];
@@ -43,5 +53,6 @@ test('live HTML and archived notices display known deadlines', () => {
   const archive = loadArchive();
   assert.equal(archive.get('26767028').deadline, '2027-01-07');
   assert.equal(archive.get('26767096').deadline, '2026-12-11');
+  assert.equal(archive.get('26767122').deadline, '2027-01-06');
   assert.equal(archive.get('26767135').deadline, null);
 });
