@@ -1,0 +1,155 @@
+package alor;
+
+import java.util.Arrays;
+import java.util.Comparator;
+
+public class SuffixArray {
+
+    // 접미사 배열을 생성하는 메소드
+    public static int[] buildSuffixArray(String text) {
+        int n = text.length();
+
+        Integer[] sa = new Integer[n];
+        int[] rank = new int[n];
+        int[] newRank = new int[n];
+
+        // 초기 접미사 위치와 문자 순위 설정
+        for (int i = 0; i < n; i++) {
+            sa[i] = i;
+            rank[i] = text.charAt(i);
+        }
+
+        // 접미사의 길이를 1, 2, 4, 8 ... 순으로 확장
+        for (int k = 1; k < n; k *= 2) {
+
+            final int len = k;
+            final int[] currentRank = rank;
+
+            // 두 부분의 순위를 기준으로 접미사 정렬
+            Arrays.sort(sa, new Comparator<Integer>() {
+                @Override
+                public int compare(Integer a, Integer b) {
+
+                    if (currentRank[a] != currentRank[b])
+                        return Integer.compare(currentRank[a], currentRank[b]);
+
+                    int rankA = (a + len < n) ? currentRank[a + len] : -1;
+                    int rankB = (b + len < n) ? currentRank[b + len] : -1;
+
+                    return Integer.compare(rankA, rankB);
+                }
+            });
+
+            // 정렬된 순서에 따라 새로운 순위 부여
+            newRank[sa[0]] = 0;
+
+            for (int i = 1; i < n; i++) {
+                int a = sa[i - 1];
+                int b = sa[i];
+
+                int aSecond = (a + k < n) ? rank[a + k] : -1;
+                int bSecond = (b + k < n) ? rank[b + k] : -1;
+
+                if (rank[a] != rank[b] || aSecond != bSecond)
+                    newRank[b] = newRank[a] + 1;
+                else
+                    newRank[b] = newRank[a];
+            }
+
+            // 새로운 순위 배열 복사
+            for (int i = 0; i < n; i++)
+                rank[i] = newRank[i];
+
+            // 모든 접미사의 순위가 구분되면 종료
+            if (rank[sa[n - 1]] == n - 1)
+                break;
+        }
+
+        // Integer 배열을 int 배열로 변환
+        int[] result = new int[n];
+
+        for (int i = 0; i < n; i++)
+            result[i] = sa[i];
+
+        return result;
+    }
+
+    // 접미사와 검색 패턴 비교
+    private static int compare(String text, int start, String pattern) {
+
+        int i = 0;
+
+        while (i < pattern.length() && start + i < text.length()) {
+
+            if (text.charAt(start + i) != pattern.charAt(i))
+                return Character.compare(
+                    text.charAt(start + i), pattern.charAt(i)
+                );
+
+            i++;
+        }
+
+        // 패턴 전체가 일치하면 0 반환
+        if (i == pattern.length())
+            return 0;
+
+        return -1;
+    }
+
+    // 문자열 검색 메소드
+    public static int search(String text, String pattern) {
+
+        int n = text.length();
+        int m = pattern.length();
+
+        if (m == 0 || m > n)
+            return -1;
+
+        // 접미사 배열 생성
+        int[] sa = buildSuffixArray(text);
+
+        // 패턴이 일치하는 접미사의 시작 범위 탐색
+        int left = 0;
+        int right = n;
+
+        // 일치하는 접미사의 첫 번째 위치
+        while (left < right) {
+
+            int mid = (left + right) / 2;
+
+            if (compare(text, sa[mid], pattern) < 0)
+                left = mid + 1;
+            else
+                right = mid;
+        }
+
+        int start = left;
+
+        // 일치하는 접미사 범위가 존재하지 않으면 종료
+        if (start == n || compare(text, sa[start], pattern) != 0)
+            return -1;
+
+        // 일치하는 접미사 범위의 마지막 위치 탐색
+        left = start;
+        right = n;
+
+        while (left < right) {
+
+            int mid = (left + right) / 2;
+
+            if (compare(text, sa[mid], pattern) <= 0)
+                left = mid + 1;
+            else
+                right = mid;
+        }
+
+        // 가장 앞쪽에 등장하는 원래 문자열의 위치 반환
+        int result = n;
+
+        for (int i = start; i < left; i++) {
+            result = Math.min(result, sa[i]);
+        }
+
+        return result;
+    }
+}
