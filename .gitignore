@@ -1,0 +1,8 @@
+node_modules/
+dist/
+data/
+.env
+
+out/
+/scholarship_exp[12].xlsx
+/scholarship_result_*.xlsx

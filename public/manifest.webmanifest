@@ -1,0 +1,13 @@
+{
+  "id": "/",
+  "name": "장하코",
+  "short_name": "장하코",
+  "description": "동국대학교 맞춤 장학 공고",
+  "lang": "ko",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#fff9f0",
+  "theme_color": "#fff9f0",
+  "icons": [{ "src": "/icon.png", "sizes": "any", "type": "image/png", "purpose": "any" }]
+}
