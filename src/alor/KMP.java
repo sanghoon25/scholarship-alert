@@ -12,7 +12,7 @@ public class KMP {
         while (i < m) {
             if (pattern.charAt(i) == pattern.charAt(len)) {
                 lps[i++] = ++len;
-            }
+            } 
             else {
                 if (len != 0)
                     len = lps[len - 1];

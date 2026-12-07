@@ -28,5 +28,5 @@ if errorlevel 1 (
   exit /b 1
 )
 
-"%JBIN%java" -Xmx2g -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -cp out alor.Main experiment-data/dataset-B.json
+"%JBIN%java" -Xmx2g -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -cp out alor.Main dataset-B.json
 pause

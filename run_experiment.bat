@@ -30,7 +30,7 @@ if errorlevel 1 (
 )
 
 if "%~1"=="" (
-  "%JBIN%java" -Xmx2g -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -cp out alor.ScholarshipExperiment experiment-data/dataset-B.json
+  "%JBIN%java" -Xmx2g -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -cp out alor.ScholarshipExperiment dataset-B.json
 ) else (
   "%JBIN%java" -Xmx2g -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -cp out alor.ScholarshipExperiment %*
 )

@@ -6,7 +6,7 @@ import java.util.List;
 
 public class ScholarshipExperiment { // 비교 실험: (1) 글의 개수를 바꾸기, (2) 선택 사항을 하나씩 늘려 키워드 개수를 바꾸기. 학생은 항상 같은 1명(필수 정보 고정)
 
-    static final String DEFAULT_PATH = "experiment-data/dataset-B.json"; // 기본 데이터 경로(실행 인자로 바꿀 수 있다)
+    static final String DEFAULT_PATH = "dataset-B.json"; // 기본 데이터 경로(실행 인자로 바꿀 수 있다)
     static int warmup = ExperimentRunner.DEFAULT_WARMUP; // 예열 2회(결과에 넣지 않는다)
     static int repeat = ExperimentRunner.DEFAULT_REPEAT; // 실제 측정 5회(중앙값·평균·최악을 낸다)
 
@@ -78,13 +78,14 @@ public class ScholarshipExperiment { // 비교 실험: (1) 글의 개수를 바�
         String path = args.length > 0 ? args[0] : DEFAULT_PATH; // 데이터 경로
         if (!new java.io.File(path).exists()) { // 파일이 없으면 이유를 알려 주고 끝낸다
             System.out.println("데이터 파일을 찾을 수 없습니다: " + new java.io.File(path).getAbsolutePath());
-            System.out.println("→ experiment-data/dataset-B.json을 위 폴더에 넣거나, ScholarshipExperiment.DEFAULT_PATH를 파일 경로로 바꾸세요.");
+            System.out.println("→ dataset-B.json을 위 폴더에 넣거나, ScholarshipExperiment.DEFAULT_PATH를 파일 경로로 바꾸세요.");
             return;
         }
         if (args.length > 1) warmup = Integer.parseInt(args[1]); // 예열 횟수(기본 2)
         if (args.length > 2) repeat = Integer.parseInt(args[2]); // 측정 횟수(기본 5)
         String which = args.length > 3 ? args[3] : "all"; // 실행할 실험: 1, 2, all
         String exp2Data = args.length > 4 ? args[4] : "2026"; // 실험 2에서 쓸 데이터: 연도(2026), 월(2026-11), all
+        int equalStep = args.length > 5 ? Integer.parseInt(args[5]) : 0; // 실험 2 등간격 모드: 선택 사항 하나가 늘리는 키워드 수(0이면 끔, 23이면 선택 14개에서 313개 → 635개)
 
         Dataset all = Dataset.load(path); // 데이터셋 준비
         System.out.printf("데이터: %s (글 %,d건, %,d글자) | 예열 %d회 + 측정 %d회%n%n", path, all.size(), all.totalChars(), warmup, repeat);
@@ -105,11 +106,13 @@ public class ScholarshipExperiment { // 비교 실험: (1) 글의 개수를 바�
 
         if (which.equals("2") || which.equals("all")) { // 실험 2: 선택 사항을 하나씩 늘려 키워드 개수 변화
             Dataset ds = exp2Data.equals("all") ? all : exp2Data.contains("-") ? all.byMonth(exp2Data) : all.byYear(Integer.parseInt(exp2Data)); // 실험 2의 데이터셋
-            Report report = new Report("scholarship_exp2.xlsx"); // 엑셀 결과
+            KeywordPlan.EQUAL_STEP = equalStep; // 등간격 모드 설정(0이면 기존 방식)
+            Report report = new Report(equalStep > 0 ? "scholarship_exp2_equal" + equalStep + ".xlsx" : "scholarship_exp2.xlsx"); // 엑셀 결과(등간격이면 파일 이름을 구분)
             for (int k = 0; k <= StudentProfile.OPTION_COUNT; k++) { // 선택 사항을 0개 ~ 14개까지 하나씩 늘린다
                 String label = k == 0 ? "선택 0개(필수만)" : "선택 " + k + "개(+" + StudentProfile.OPTION_NAMES[k - 1] + ")"; // 조건 이름
                 runCase(report, "실험2_키워드수", label, ds, StudentProfile.fixedStudent(k)); // 실행
             }
+            KeywordPlan.EQUAL_STEP = 0; // 원래대로
             System.out.println("엑셀 저장: " + new java.io.File(report.file).getAbsolutePath());
         }
     }

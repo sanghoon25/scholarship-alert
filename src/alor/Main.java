@@ -6,7 +6,7 @@ import java.util.Scanner;
 
 public class Main { // 장학공지 검색 CLI: 데이터셋 준비 → 학생 정보 입력 → 키워드 전개 → 탐색 알고리즘 실행 → 후보 글 출력
 
-    private static final String FILE_PATH = "experiment-data/dataset-B.json"; // 수집 데이터 파일 경로(프로젝트 폴더에 넣거나 절대경로로 바꾼다)
+    private static final String FILE_PATH = "dataset-B.json"; // 수집 데이터 파일 경로(프로젝트 폴더에 넣거나 절대경로로 바꾼다)
 
     private static final Scanner SC = new Scanner(System.in); // 입력 도구
 
