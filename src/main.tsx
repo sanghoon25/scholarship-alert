@@ -1,19 +1,22 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { classify, isProfile, type Profile, type Rule } from '../shared/rules.mjs';
+import { isSearchProfile, type SearchProfile } from '../shared/search-profile.mjs';
+import { ProfileForm } from './ProfileForm';
 import './styles.css';
 
 const source = 'https://www.dongguk.edu/article/JANGHAKNOTICE/list?pageIndex=0';
 const profileKey = 'janghako.profile';
 const tokenKey = 'janghako.push-token';
-const dateFormat = new Intl.DateTimeFormat('ko-KR', { month: 'numeric', day: 'numeric', timeZone: 'Asia/Seoul' });
-type Notice = { id: string; title: string; url: string; category: string; summary: string; deadline: string | null; rule: Rule };
+const pageSize = 24;
+const dateFormat = new Intl.DateTimeFormat('ko-KR', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'Asia/Seoul' });
+type Eligibility = { kind: string; text: string };
+type Notice = { id: string; title: string; url: string; category: string; summary: string; deadline: string | null; deadlineAudience?: string | null; publishedDate?: string | null; eligibility?: Eligibility[]; mentionedOptions?: string[] };
 type View = 'profile' | 'home' | 'alerts';
 
 function loadProfile() {
   try {
     const value: unknown = JSON.parse(localStorage.getItem(profileKey) ?? 'null');
-    return isProfile(value) ? value : null;
+    return isSearchProfile(value) ? value : null;
   } catch {
     return null;
   }
@@ -41,29 +44,46 @@ function Icon({ type }: { type: 'bell' | 'calendar' }) {
   return <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={paths[type]} /></svg>;
 }
 
-function ProfileForm({ profile, busy, onSave }: { profile: Profile | null; busy: boolean; onSave: (p: Profile) => void }) {
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const fields = new FormData(event.currentTarget);
-    const value = { year: Number(fields.get('year')), department: String(fields.get('department') ?? '').trim(), status: fields.get('status') };
-    if (isProfile(value)) onSave(value);
-  }
-  return <main className="profile-layout">
-    <section className="panel form-panel">
-      <h1>내 정보 {profile ? '수정' : '입력'}</h1>
-      <p>학년과 학과, 재학 상태에 맞는 장학 공고를 확인하세요.</p>
-      <form onSubmit={submit}>
-        <label>학년<select name="year" required defaultValue={profile?.year ?? ''}><option value="" disabled>학년 선택</option>{[1, 2, 3, 4, 5, 6].map((n) => <option key={n} value={n}>{n}학년</option>)}</select></label>
-        <label>학과<input name="department" required maxLength={80} pattern=".*\S.*" placeholder="예: 컴퓨터공학과" defaultValue={profile?.department} /></label>
-        <label>재학 상태<select name="status" required defaultValue={profile?.status ?? ''}><option value="" disabled>재학 상태 선택</option><option value="enrolled">재학 중</option><option value="leave">휴학 중</option></select></label>
-        <button className="primary" type="submit" disabled={busy}>{busy ? '저장 중' : '맞춤 장학금 보기'}</button>
-      </form>
-    </section>
-  </main>;
+function deadline(notice: Notice) {
+  if (!notice.deadline) return '마감일은 원문 확인';
+  const date = dateFormat.format(new Date(notice.deadline + 'T12:00:00+09:00'));
+  return [notice.deadlineAudience, date, '마감'].filter(Boolean).join(' ');
 }
 
-function deadline(notice: Notice) {
-  return notice.deadline ? dateFormat.format(new Date(notice.deadline + 'T12:00:00+09:00')) + ' 마감' : '마감일은 원문 확인';
+function NoticeCard({ notice, onOpen }: { notice: Notice; onOpen: () => void }) {
+  const preview = notice.eligibility?.[0];
+  return (
+    <button className="panel notice eligibility-card" onClick={onOpen}>
+      <span className="notice-header">
+        <span className="notice-heading">
+          <small>{notice.category}</small>
+          <strong>{notice.title}</strong>
+        </span>
+        <span className="notice-date">
+          {deadline(notice)}
+          {notice.publishedDate && <small className="published-date">등록 {notice.publishedDate}</small>}
+        </span>
+      </span>
+      {notice.mentionedOptions?.length ? <span className="match-status matched">추가 조건 · {notice.mentionedOptions.join(' · ')}</span> : null}
+      {preview && <span className="eligibility-preview">
+        <strong>지원 자격 요약</strong>
+        <span>{preview.kind} · {preview.text}</span>
+      </span>}
+    </button>
+  );
+}
+
+function NoticeRequirements({ notice }: { notice: Notice }) {
+  const eligibility = notice.eligibility ?? [];
+  return <section className="details-section">
+    <h3>지원 자격 요약</h3>
+    {notice.mentionedOptions?.length ? <p>공지에서 찾은 추가 조건 · {notice.mentionedOptions.join(' · ')}</p> : null}
+    {eligibility.length > 0 ? (
+      <ul className="eligibility-details">
+        {eligibility.map(({ kind, text }) => <li key={text}><strong>{kind}</strong><span>{text}</span></li>)}
+      </ul>
+    ) : <p>자세한 지원 자격은 학교 공고에서 확인할 수 있어요.</p>}
+  </section>;
 }
 
 function App() {
@@ -71,7 +91,9 @@ function App() {
   const [view, setView] = useState<View>(() => loadProfile() ? 'home' : 'profile');
   const [notices, setNotices] = useState<Notice[]>([]);
   const [loadState, setLoadState] = useState<'idle' | 'loading' | 'error' | 'ready'>('idle');
-  const [mode, setMode] = useState<'matched' | 'all'>('matched');
+  const [searchedCount, setSearchedCount] = useState(0);
+  const [retry, setRetry] = useState(0);
+  const [limit, setLimit] = useState(pageSize);
   const [category, setCategory] = useState('전체');
   const [active, setActive] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -80,33 +102,45 @@ function App() {
 
   const pushSupported = window.isSecureContext && 'Notification' in window && 'serviceWorker' in navigator && 'PushManager' in window;
 
-  async function refreshNotices() {
-    setLoadState('loading');
-    try {
-      const data = await requestJson<{ notices: Notice[] }>('/api/notices');
-      setNotices(data.notices);
-      setLoadState('ready');
-    } catch {
-      setLoadState('error');
-    }
-  }
-
   useEffect(() => {
-    if (profile && loadState === 'idle') void refreshNotices();
-  }, [profile, loadState]);
+    if (!profile) return;
+    const controller = new AbortController();
+    setLoadState('loading');
+    void requestJson<{ notices: Notice[]; searchedCount: number }>('/api/search', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(profile),
+      signal: controller.signal,
+    }).then((data) => {
+      if (controller.signal.aborted) return;
+      setNotices(data.notices);
+      setSearchedCount(data.searchedCount);
+      setLoadState('ready');
+    }).catch(() => {
+      if (!controller.signal.aborted) setLoadState('error');
+    });
+    return () => controller.abort();
+  }, [profile, retry]);
 
   useEffect(() => {
     const id = new URLSearchParams(location.search).get('notice');
-    if (id && loadState === 'ready') {
-      setSelected(notices.find((notice) => notice.id === id) ?? null);
-    }
-  }, [loadState, notices]);
+    if (!id || !/^\d+$/.test(id)) return;
+    const controller = new AbortController();
+    void requestJson<{ notice: Notice }>('/api/notices/' + id, { signal: controller.signal })
+      .then(({ notice }) => { if (!controller.signal.aborted) setSelected(notice); })
+      .catch(() => {});
+    return () => controller.abort();
+  }, []);
 
   useEffect(() => {
-    const token = localStorage.getItem(tokenKey);
-    if (!pushSupported || !token || Notification.permission !== 'granted') return;
-    void navigator.serviceWorker.getRegistration().then((reg) => reg?.pushManager.getSubscription())
-      .then(async (sub) => setActive(Boolean(sub && (await subscriptionRequest(token, 'GET')).active)))
+    if (!pushSupported || Notification.permission !== 'granted') return;
+    void navigator.serviceWorker.getRegistration()
+      .then(async (reg) => {
+        const token = localStorage.getItem(tokenKey);
+        if (!token) return;
+        const sub = await reg?.pushManager.getSubscription();
+        setActive(Boolean(sub && (await subscriptionRequest(token, 'GET')).active));
+      })
       .catch(() => setActive(false));
   }, [pushSupported]);
 
@@ -116,17 +150,29 @@ function App() {
     window.scrollTo(0, 0);
   }
 
-  async function saveProfile(value: Profile) {
+  async function saveProfile(value: SearchProfile) {
+    setNotices([]);
+    setLoadState('loading');
+    setCategory('전체');
+    setLimit(pageSize);
+    setProfile(value);
+    go('home');
+
+    try {
+      localStorage.setItem(profileKey, JSON.stringify(value));
+    } catch {
+      setMessage('브라우저에 정보를 저장하지 못했어요. 새로고침하면 다시 입력해야 해요.');
+      return;
+    }
+
     setBusy(true);
-    setMessage('');
     try {
       const token = localStorage.getItem(tokenKey);
-      if (active && token) await subscriptionRequest(token, 'PATCH', { profile: value });
-      localStorage.setItem(profileKey, JSON.stringify(value));
-      setProfile(value);
-      go('home');
+      if (token && (await subscriptionRequest(token, 'GET')).active) {
+        await subscriptionRequest(token, 'PATCH', { profile: value });
+      }
     } catch {
-      setMessage('정보를 저장하지 못했어요. 잠시 후 다시 시도해 주세요.');
+      setMessage('내 정보는 저장했어요. 알림에 적용하려면 잠시 후 내 정보를 다시 저장해 주세요.');
     } finally {
       setBusy(false);
     }
@@ -165,15 +211,11 @@ function App() {
     }
   }
 
-  const ordered = notices.map((notice) => ({ notice, match: profile ? classify(notice.rule, profile) : 'check' }));
-  const visible = ordered.filter(({ notice, match }) => (mode === 'all' || match === 'matched') &&
-    (category === '전체' || category === notice.category));
-  const needsCheck = ordered.filter(({ match }) => match === 'check').length;
+  const visible = notices.filter((notice) => category === '전체' || category === notice.category);
   const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul' }).format(new Date());
-  const upcoming = ordered.filter(({ notice, match }) => match === 'matched' && notice.deadline && notice.deadline >= today)
-    .map(({ notice }) => notice).sort((a, b) => (a.deadline ?? '').localeCompare(b.deadline ?? ''));
-  const featured = upcoming[0];
-  const profileText = profile ? `${profile.year}학년 · ${profile.department} · ${profile.status === 'enrolled' ? '재학 중' : '휴학 중'}` : '';
+  const featured = notices.filter((notice) => notice.deadline && notice.deadline >= today)
+    .sort((a, b) => (a.deadline ?? '').localeCompare(b.deadline ?? ''))[0];
+  const profileText = profile ? `${profile.year}학년 · ${profile.credits}학점 · 직전 ${profile.lastGpa.toFixed(2)} · 전체 ${profile.avgGpa.toFixed(2)} · ${profile.income}구간` : '';
 
   function closeDetail() {
     setSelected(null);
@@ -186,7 +228,7 @@ function App() {
       {profile && view !== 'alerts' && <button className="outline" onClick={() => go('alerts')}><Icon type="bell" />알림</button>}
       {profile && view === 'alerts' && <button className="outline" onClick={() => go('home')}>홈</button>}
     </div></header>
-    {view === 'profile' && <ProfileForm profile={profile} busy={busy} onSave={(p) => void saveProfile(p)} />}
+    {view === 'profile' && <ProfileForm profile={profile} onSave={(p) => void saveProfile(p)} />}
     {view === 'alerts' && <main className="settings">
       <h1>알림 설정</h1>
       <p>사이트를 닫아도 맞춤 공고 알림을 받을 수 있어요.</p>
@@ -204,33 +246,38 @@ function App() {
     </main>}
     {view === 'home' && <main className="dashboard">
       <h1>내게 맞는 장학금</h1>
-      <p>동국대학교 장학 공고를 내 조건에 맞춰 확인하세요.</p>
+      <p>검색 기간 {profile?.period || '전체'} · 신청 전 공고의 지원 자격을 확인하세요.</p>
       <div className="profile-line"><span>{profileText}</span><button className="text-button" onClick={() => go('profile')}>내 정보 수정</button></div>
       {featured && <section className="hero">
         <div><span className="eyebrow"><Icon type="calendar" />가장 가까운 마감</span><h2>{featured.title}</h2><p>{deadline(featured)}</p><button className="primary" onClick={() => setSelected(featured)}>공고 상세 보기</button></div>
         <img src="/icon.png" alt="" />
       </section>}
       <section>
-        <div className="tabs" aria-label="공고 보기">
-          <button aria-pressed={mode === 'matched'} onClick={() => setMode('matched')}>나에게 맞는 공고</button>
-          <button aria-pressed={mode === 'all'} onClick={() => setMode('all')}>전체 공고</button>
-          {loadState === 'ready' && <span>{visible.length}건</span>}
+        <div className="result-heading">
+          <h2>후보 공지</h2>
+          {loadState === 'ready' && <span role="status">{visible.length.toLocaleString()}건 / 검색 범위 {searchedCount.toLocaleString()}건</span>}
         </div>
-        <div className="filters" aria-label="장학 유형">{['전체', '교내', '교외', '국가', '기타'].map((label) => <button key={label} aria-pressed={category === label} onClick={() => setCategory(label)}>{label}</button>)}</div>
-        {loadState === 'loading' && <p className="panel notice-message" role="status">장학 공고를 불러오고 있어요.</p>}
-        {loadState === 'error' && <div className="panel notice-message"><p>장학 공고를 불러오지 못했어요.</p><button className="outline" onClick={() => void refreshNotices()}>다시 불러오기</button></div>}
-        {loadState === 'ready' && !visible.length && <div className="panel notice-message"><p>{mode === 'matched' ? '현재 확인된 맞춤 공고가 없어요.' : '이 유형의 공고가 없어요.'}</p>{mode === 'matched' && needsCheck > 0 && <button className="text-button" onClick={() => { setCategory('전체'); setMode('all'); }}>전체 공고에서 추가 조건 확인</button>}</div>}
-        <div className="notice-list">{visible.map(({ notice, match }) => <button key={notice.id} className="panel notice" onClick={() => setSelected(notice)}><span><small>{notice.category}</small><strong>{notice.title}</strong><span className="notice-summary">{match === 'check' ? '추가 조건 확인 필요' : match === 'excluded' ? '입력한 조건과 다름' : notice.summary}</span></span><span className="notice-date">{deadline(notice)}</span></button>)}</div>
+        <div className="filters" aria-label="장학 유형">{['전체', '교내', '교외', '국가', '기타'].map((label) => <button key={label} aria-pressed={category === label} onClick={() => { setCategory(label); setLimit(pageSize); }}>{label}</button>)}</div>
+        {loadState === 'loading' && <p className="panel notice-message" role="status">입력한 조건에 맞는 공지 후보를 찾고 있어요.</p>}
+        {loadState === 'error' && <div className="panel notice-message"><p>검색 결과를 불러오지 못했어요.</p><button className="outline" onClick={() => setRetry((current) => current + 1)}>다시 검색</button></div>}
+        {loadState === 'ready' && !visible.length && <div className="panel notice-message"><p>{category === '전체' ? '입력한 조건에 해당하는 후보 공지가 없어요.' : '이 유형의 후보 공지가 없어요.'}</p></div>}
+        <div className="notice-list">
+          {loadState === 'ready' && visible.slice(0, limit).map((notice) => (
+            <NoticeCard key={notice.id} notice={notice} onOpen={() => setSelected(notice)} />
+          ))}
+        </div>
+        {loadState === 'ready' && limit < visible.length && <button className="outline load-more" onClick={() => setLimit((current) => current + pageSize)}>공고 더 보기</button>}
         <a className="source-link" href={source} target="_blank" rel="noreferrer">동국대학교 장학공지 원문</a>
       </section>
 
     </main>}
     {message && <p className="feedback" role="status">{message}</p>}
-    {selected && profile && <dialog open aria-label="장학 공고 상세" className="notice-dialog">
+    {selected && <dialog open aria-label="장학 공고 상세" className="notice-dialog">
       <section className="panel detail">
         <button className="outline close" onClick={closeDetail}>닫기</button>
         <small>{selected.category}</small><h2>{selected.title}</h2><p>{deadline(selected)}</p>
-        <p>{selected.summary}</p><a className="primary" href={selected.url} target="_blank" rel="noreferrer">학교 공고 원문 보기</a>
+        <NoticeRequirements notice={selected} />
+        <a className="primary" href={selected.url} target="_blank" rel="noreferrer">학교 공고 원문 보기</a>
       </section>
     </dialog>}
   </>;
